@@ -15,6 +15,7 @@ import asyncio
 import requests
 
 from flask import Flask, request
+import waitress
 
 class Accessor:
     """Helper class to access nested dicts more cleanly."""
@@ -437,4 +438,5 @@ class Application:
 
     def run_webhook(self, signing_secret: bytes, listen: str = '127.0.0.1', port: int = 80):
         self.signing_secret = signing_secret
-        self.server.run(host=listen, port=port, debug=True)
+        # self.server.run(host=listen, port=port, debug=True)
+        waitress.serve(self.server, host=listen, port=port)
