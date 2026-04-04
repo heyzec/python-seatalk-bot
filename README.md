@@ -4,7 +4,7 @@ Inspired by python-telegram-bot (PTB), python-seatalk-bot is also a wrapper you 
 
 ```python
 from seatalk import Update
-from seatalk import Application, CommandHandler, CallbackContext
+from seatalk.ext import Application, CommandHandler, CallbackContext
 
 
 async def hello(update: Update, context: CallbackContext) -> None:
