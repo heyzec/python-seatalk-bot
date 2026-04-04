@@ -12,7 +12,7 @@ import json
 import threading
 import asyncio
 
-import requests
+import aiohttp
 
 from flask import Flask, request
 import waitress
@@ -251,29 +251,37 @@ class CommandHandler(BaseHandler):
         return update
 
 class Bot:
-    session: requests.Session
+    session: aiohttp.ClientSession = None  # pyright: ignore[reportAssignmentType] (treat as not-nullable for ease of typing)
 
     def __init__(self, app_id: str, app_secret: str):
         self.app_id = app_id
         self.app_secret = app_secret
-        self.session = requests.Session()
-        self.refresh_session()
 
-    def refresh_session(self):
-        access_token = self._get_access_token()
+    # TODO: Remove this method once we use an async server (not waitress)
+    # aiohttp Session objects can only be used in the event loop they were created in
+    async def create_session(self):
+        if self.session is not None: # pyright: ignore[reportUnnecessaryComparison]
+            await self.session.close()
+        self.session = aiohttp.ClientSession()
+        await self.refresh_session()
+
+    async def refresh_session(self):
+        assert self.session is not None
+        access_token = await self._get_access_token()
         self.session.headers.update({
             "Authorization": f"Bearer {access_token}",
         })
 
-    def _get_access_token(self) -> str:
-        r = requests.post(ACCESS_TOKEN, json={
-            "app_id": self.app_id,
-            "app_secret": self.app_secret,
-        })
-        return r.json()['app_access_token']
+    async def _get_access_token(self) -> str:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(ACCESS_TOKEN, json={
+                "app_id": self.app_id,
+                "app_secret": self.app_secret,
+            }) as r:
+                return (await r.json())['app_access_token']
 
-    # todo: make this async
-    def send_message(self, chat_id: str, text: str):
+    async def send_message(self, chat_id: str, text: str):
+        await self.create_session()
         data: dict[str, Any] = {
             'message': {
                 'tag': 'text',
@@ -287,22 +295,22 @@ class Bot:
         if Chat.is_employee_code(chat_id):
             print("Sending message to bot user with employee code:", chat_id)
             data['employee_code'] = chat_id
-            req = requests.Request("POST", SEND_MESSAGE_TO_BOT_USER_URL, json=data)
+            url = SEND_MESSAGE_TO_BOT_USER_URL
         else:
             print("Sending message to group chat with chat_id:", chat_id)
             group_id, thread_id = Chat.get_group_and_thread_id(chat_id)
             data['group_id'] = group_id
             data['message']['thread_id'] = thread_id
-            req = requests.Request("POST", SEND_MESSAGE_TO_GROUP_CHAT_URL, json=data)
+            url = SEND_MESSAGE_TO_GROUP_CHAT_URL
 
-        resp = self.session.send(self.session.prepare_request(req))
-        if resp.json()['code'] == 100:
-            self.refresh_session()
-            resp = self.session.send(self.session.prepare_request(req))
+        r = await self.session.post(url, json=data)
+        if (await r.json())['code'] == 100:
+            await self.refresh_session()
+            r = await self.session.post(url, json=data)
+        print(await r.json()) # debug
 
-        print(resp.json()) # debug
-
-    def send_image(self, chat_id: str, image: str):
+    async def send_image(self, chat_id: str, image: str):
+        await self.create_session()
         # b = base64.b64encode(image.read()).decode()
         data: dict[str, Any] = {
             'message': {
@@ -314,28 +322,27 @@ class Bot:
         }
         if Chat.is_employee_code(chat_id):
             data['employee_code'] = chat_id
-            req = requests.Request("POST", SEND_MESSAGE_TO_BOT_USER_URL, json=data)
+            url = SEND_MESSAGE_TO_BOT_USER_URL
         else:
             group_id, thread_id = Chat.get_group_and_thread_id(chat_id)
             data['group_id'] = group_id
             data['message']['thread_id'] = thread_id
-            req = requests.Request("POST", SEND_MESSAGE_TO_GROUP_CHAT_URL, json=data)
+            url = SEND_MESSAGE_TO_GROUP_CHAT_URL
 
-        resp = self.session.send(self.session.prepare_request(req))
-        if resp.json()['code'] == 100:
-            self.refresh_session()
-            resp = self.session.send(self.session.prepare_request(req))
+        r = await self.session.post(url, json=data)
+        if (await r.json())['code'] == 100:
+            await self.refresh_session()
+            r = await self.session.post(url, json=data)
+        print(await r.json()) # debug
 
-        print(resp.json()) # debug
-
-    def get_user_by_emails(self, emails: list[str]) -> list[User]:
+    async def get_user_by_emails(self, emails: list[str]) -> list[User]:
+        await self.create_session()
         data = {
             "emails": emails
         }
-        print(data)
-        r = self.session.post(GET_EMPLOYEE_CODE_WITH_EMAIL, json=data)
-        print(r.json()) # debug
-        employees: list[Any] = r.json()['employees']
+        r = await self.session.post(GET_EMPLOYEE_CODE_WITH_EMAIL, json=data)
+        print(await r.json()) # debug
+        employees: list[Any] = (await r.json())['employees']
         print(employees) # debug
 
         if employees[0]['code'] == 3000:

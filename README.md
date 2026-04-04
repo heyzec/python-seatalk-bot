@@ -9,7 +9,7 @@ from seatalk import Application, CommandHandler, CallbackContext
 
 async def hello(update: Update, context: CallbackContext) -> None:
     chat_id = update.message.chat.id
-    context.bot.send_message(chat_id, f"Hello there")
+    await context.bot.send_message(chat_id, f'Hello there')
 
 
 app = Application('YOUR APP ID HERE', 'YOUR APP SECRET HERE')
