@@ -89,6 +89,20 @@ class CommandHandler(BaseHandler):
             return None
         return update
 
+class CallbackQueryHandler(BaseHandler):
+    def __init__(self, callback: Callback, pattern: str | None = None):
+        self.callback = callback
+        self.pattern = pattern
+
+    @override
+    def check_update(self, update: Update) -> Update | None:
+        if update.callback_query is None:
+            return None
+        if self.pattern and self.pattern != update.callback_query.data:
+            return None
+        return update
+
+
 class Persistence:
     """Equivalent of PicklePersistence, other persistence classes are not worth bothering."""
     bot_data: dict[Any, Any] = {}
@@ -141,9 +155,10 @@ class Application:
             context = CallbackContext(self.bot)
             if self.persistence:
                 context.bot_data = self.persistence.bot_data
-                assert update.message is not None
-                context.chat_data = self.persistence.chat_data.setdefault(update.message.chat.chat_id, {})
-                context.user_data = self.persistence.user_data.setdefault(update.message.from_user.user_id, {})
+                assert update.effective_chat is not None
+                assert update.effective_user is not None
+                context.chat_data = self.persistence.chat_data.setdefault(update.effective_chat.chat_id, {})
+                context.user_data = self.persistence.user_data.setdefault(update.effective_user.user_id, {})
 
             for handler in self.handlers:
                 if handler.check_update(update):
