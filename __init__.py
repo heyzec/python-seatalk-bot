@@ -9,13 +9,9 @@ import re
 import abc
 import hashlib
 import json
-import threading
-import asyncio
 
 import aiohttp
-
-from flask import Flask, request
-import waitress
+import aiohttp.web
 
 class Accessor:
     """Helper class to access nested dicts more cleanly."""
@@ -257,13 +253,10 @@ class Bot:
         self.app_id = app_id
         self.app_secret = app_secret
 
-    # TODO: Remove this method once we use an async server (not waitress)
-    # aiohttp Session objects can only be used in the event loop they were created in
-    async def create_session(self):
-        if self.session is not None: # pyright: ignore[reportUnnecessaryComparison]
-            await self.session.close()
-        self.session = aiohttp.ClientSession()
-        await self.refresh_session()
+    async def create_session_if_necessary(self):
+        if self.session is None: # pyright: ignore[reportUnnecessaryComparison]
+            self.session = aiohttp.ClientSession()
+            await self.refresh_session()
 
     async def refresh_session(self):
         assert self.session is not None
@@ -281,7 +274,7 @@ class Bot:
                 return (await r.json())['app_access_token']
 
     async def send_message(self, chat_id: str, text: str):
-        await self.create_session()
+        await self.create_session_if_necessary()
         data: dict[str, Any] = {
             'message': {
                 'tag': 'text',
@@ -310,7 +303,7 @@ class Bot:
         print(await r.json()) # debug
 
     async def send_image(self, chat_id: str, image: str):
-        await self.create_session()
+        await self.create_session_if_necessary()
         # b = base64.b64encode(image.read()).decode()
         data: dict[str, Any] = {
             'message': {
@@ -336,7 +329,7 @@ class Bot:
         print(await r.json()) # debug
 
     async def get_user_by_emails(self, emails: list[str]) -> list[User]:
-        await self.create_session()
+        await self.create_session_if_necessary()
         data = {
             "emails": emails
         }
@@ -381,7 +374,7 @@ class Application:
         self.persistence = persistence
         self.app_name = app_name
 
-        self.server = Flask(app_name)
+        self.server = aiohttp.web.Application()
         self._setup()
 
     def add_handler(self, handler: BaseHandler):
@@ -389,29 +382,29 @@ class Application:
         self.handlers.append(handler)
 
     def _setup(self):
-        async def handle() -> Any:
+        async def handle(request: aiohttp.web.Request) -> aiohttp.web.Response:
             assert self.signing_secret is not None
             def is_valid_signature(signing_secret: bytes, body: bytes, signature: str) -> bool:
                 # ref: https://open.seatalk.io/docs/server-apis-event-callback
                 return hashlib.sha256(body + signing_secret).hexdigest() == signature
 
-            body: bytes = request.get_data()
+            body: bytes = await request.read()
             signature: str = request.headers.get("signature", "")
             # 1. validate the signature
             if not is_valid_signature(self.signing_secret, body, signature):
-                return ""
+                return aiohttp.web.Response()
             # 2. handle events
             data: dict[str, Any] = json.loads(body)
 
             if data['event_type'] == EVENT_VERIFICATION:
                 data = {
                     "seatalk_challenge": data['event']["seatalk_challenge"] }
-                return data
+                return aiohttp.web.json_response(data)
 
             update = Update.from_data(data)
             if not update:
                 print("Failed to parse update from data:", data)
-                return {}
+                return aiohttp.web.Response()
 
             callback = None
             context = CallbackContext(self.bot)
@@ -430,20 +423,13 @@ class Application:
                 print("No handler matched for update", update)
 
             if callback:
-                def run_async_in_thread(coro: Any):
-                    loop = asyncio.new_event_loop()
-                    asyncio.set_event_loop(loop)
-                    loop.run_until_complete(coro)
-                    loop.close()
-                # need to thread because flask will hog loop
-                thread = threading.Thread(target=run_async_in_thread, args=(callback(update, context),))
-                thread.start()
+                await callback(update, context)
 
-            return {} # we need to respond in time, otherwise seatalk will retry
+            # return {} # we need to respond in time, otherwise seatalk will retry
+            return aiohttp.web.Response()
 
-        self.server.add_url_rule("/", "handle", handle, methods=["POST"])
+        _ = self.server.add_routes([aiohttp.web.post('/', handle)])
 
     def run_webhook(self, signing_secret: bytes, listen: str = '127.0.0.1', port: int = 80):
         self.signing_secret = signing_secret
-        # self.server.run(host=listen, port=port, debug=True)
-        waitress.serve(self.server, host=listen, port=port)
+        aiohttp.web.run_app(self.server, host=listen, port=port)
