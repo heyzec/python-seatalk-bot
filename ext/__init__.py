@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from collections.abc import Awaitable
+import asyncio
+from collections.abc import Coroutine
 from typing_extensions import override
 import abc
 import hashlib
@@ -49,7 +50,7 @@ class Regex(BaseFilter):
             return False
         return bool(self.pattern.search(event.message.text))
 
-Callback = Callable[["Update", "CallbackContext"], Awaitable[None]]
+Callback = Callable[["Update", "CallbackContext"], Coroutine[None, None, None]]
 
 class BaseHandler(abc.ABC):
     app_name: str
@@ -169,9 +170,9 @@ class Application:
                 print("No handler matched for update", update)
 
             if callback:
-                await callback(update, context)
+                # create task instead of awaiting, we need to respond in time, otherwise seatalk will retry
+                _ = asyncio.create_task(callback(update, context))
 
-            # return {} # we need to respond in time, otherwise seatalk will retry
             return aiohttp.web.Response()
 
         _ = self.server.add_routes([aiohttp.web.post('/', handle)])
