@@ -335,9 +335,10 @@ class Bot:
 
         users: list[User] = []
         for employee in employees:
-            user_id = employee['employee_code']
-            user = User(user_id)
-            user.email = employee['email']
+            seatalk_id = 0, # employee['seatalk_id'] this api doesn't provide seatalk_id...
+            employee_code = employee['employee_code']
+            email = employee['email']
+            user = User(seatalk_id, employee_code, email)
             users.append(user)
         return users
 
