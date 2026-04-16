@@ -111,7 +111,7 @@ class Persistence:
     chat_data: dict[str, dict[Any, Any]] = {}
 
 class Application:
-    handlers: list[BaseHandler] = []
+    handlers: dict[int, list[BaseHandler]] = {}
     persistence: Persistence | None
     signing_secret: bytes | None = None
  
@@ -123,9 +123,13 @@ class Application:
         self.server = aiohttp.web.Application()
         self._setup()
 
-    def add_handler(self, handler: BaseHandler):
+    def add_handler(self, handler: BaseHandler, group: int = 0):
         handler.app_name = self.app_name  # inject app name
-        self.handlers.append(handler)
+        self.handlers.setdefault(group, []).append(handler)
+
+    def remove_handler(self, handler: BaseHandler, group: int = 0):
+        handler.app_name = self.app_name  # inject app name
+        self.handlers[group].remove(handler)
 
     def _setup(self):
         async def handle(request: aiohttp.web.Request) -> aiohttp.web.Response:
@@ -161,17 +165,18 @@ class Application:
                 context.chat_data = self.persistence.chat_data.setdefault(update.effective_chat.chat_id, {})
                 context.user_data = self.persistence.user_data.setdefault(update.effective_user.user_id, {})
 
-            for handler in self.handlers:
-                if handler.check_update(update):
-                    print("Handler", handler, "matched for update", update)
-                    callback = handler.callback
-                    break
-            else:
-                print("No handler matched for update", update)
+            for group, handlers in sorted(self.handlers.items()):
+                for handler in handlers:
+                    if handler.check_update(update):
+                        print("Handler", handler, "matched for update", update)
+                        callback = handler.callback
+                        break
+                else:
+                    print("No handler matched for update", update)
 
-            if callback:
-                # create task instead of awaiting, we need to respond in time, otherwise seatalk will retry
-                _ = asyncio.create_task(callback(update, context))
+                if callback:
+                    # create task instead of awaiting, we need to respond in time, otherwise seatalk will retry
+                    _ = asyncio.create_task(callback(update, context))
 
             return aiohttp.web.Response()
 
