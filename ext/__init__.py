@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, override
 
 import asyncio
 from collections.abc import Coroutine
-from typing_extensions import override
 import abc
 import hashlib
 import json
@@ -13,21 +12,16 @@ import re
 import aiohttp
 import aiohttp.web
 
+from .context import CallbackContext
+from .jobs import JobQueue
 from ..core import (
     Bot,
     Update,
     EVENT_VERIFICATION,
 )
 
-
-class CallbackContext:
-    bot: Bot
-    user_data: dict[str, Any] = {}
-    chat_data: dict[str, Any] = {}
-    bot_data: dict[str, Any] = {}
-
-    def __init__(self, bot: Bot):
-        self.bot = bot
+# Re-export symbols
+__all__ = ["CallbackContext"]
 
 class BaseFilter(abc.ABC):
     def __and__(self, other: BaseFilter) -> BaseFilter:
@@ -114,13 +108,16 @@ class Application:
     handlers: dict[int, list[BaseHandler]] = {}
     persistence: Persistence | None
     signing_secret: bytes | None = None
+
  
     def __init__(self, app_id: str, app_secret: str, app_name: str, persistence: Persistence | None = None):
-        self.bot = Bot(app_id, app_secret)
-        self.persistence = persistence
-        self.app_name = app_name
+        self.bot: Bot = Bot(app_id, app_secret)
+        self.persistence: Persistence | None = persistence
+        self.app_name: str = app_name
 
-        self.server = aiohttp.web.Application()
+        self.job_queue: JobQueue = JobQueue(self.bot)
+
+        self.server: aiohttp.web.Application = aiohttp.web.Application()
         self._setup()
 
     def add_handler(self, handler: BaseHandler, group: int = 0):
@@ -183,5 +180,9 @@ class Application:
         _ = self.server.add_routes([aiohttp.web.post('/', handle)])
 
     def run_webhook(self, signing_secret: bytes, listen: str = '127.0.0.1', port: int = 80):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.create_task(self.job_queue.start())
+
         self.signing_secret = signing_secret
-        aiohttp.web.run_app(self.server, host=listen, port=port)
+        aiohttp.web.run_app(self.server, host=listen, port=port, loop=loop)
