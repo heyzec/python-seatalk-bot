@@ -1,11 +1,15 @@
 [project]
 name = "python-seatalk-bot"
-version = "1.0.0"
+version = "1.0.2"
 description = "Python wrapper for the SeaTalk API, inspired by python-telegram-bot."
 requires-python = ">=3.9"
 dependencies = [
     "aiohttp",
 ]
+readme = "README.md"
+
+[project.urls]
+Repository = "https://github.com/heyzec/python-seatalk-bot"
 
 [build-system]
 requires = ["uv_build>=0.11.2,<0.12.0"]
