@@ -287,8 +287,8 @@ class Bot:
     )
 
     def __init__(self, app_id: str, app_secret: str):
-        self.app_id = app_id
-        self.app_secret = app_secret
+        self.app_id: str = app_id
+        self.app_secret: str = app_secret
 
     async def create_session_if_necessary(self):
         if self.session is None:  # pyright: ignore[reportUnnecessaryComparison]
@@ -315,8 +315,16 @@ class Bot:
             ) as r:
                 return (await r.json())["app_access_token"]
 
-    async def send_message(self, chat_id: str, text: str):
+    async def send(self, url: str, data: dict[str, Any]):
         await self.create_session_if_necessary()
+
+        r = await self.session.post(url, json=data)
+        if (await r.json())["code"] == 100:
+            await self.refresh_session()
+            r = await self.session.post(url, json=data)
+        print(await r.json())  # debug
+
+    async def send_message(self, chat_id: str, text: str):
         data: dict[str, Any] = {
             "message": {
                 "tag": "text",
@@ -326,7 +334,6 @@ class Bot:
                 },
             },
         }
-        print(data)
         if Chat.is_employee_code(chat_id):
             print("Sending message to bot user with employee code:", chat_id)
             data["employee_code"] = chat_id
@@ -338,15 +345,9 @@ class Bot:
             data["message"]["thread_id"] = thread_id
             url = SEND_MESSAGE_TO_GROUP_CHAT_URL
 
-        r = await self.session.post(url, json=data)
-        if (await r.json())["code"] == 100:
-            await self.refresh_session()
-            r = await self.session.post(url, json=data)
-        print(await r.json())  # debug
+        await self.send(url, data)
 
     async def send_image(self, chat_id: str, image: str):
-        await self.create_session_if_necessary()
-        # b = base64.b64encode(image.read()).decode()
         data: dict[str, Any] = {
             "message": {
                 "tag": "image",
@@ -364,14 +365,9 @@ class Bot:
             data["message"]["thread_id"] = thread_id
             url = SEND_MESSAGE_TO_GROUP_CHAT_URL
 
-        r = await self.session.post(url, json=data)
-        if (await r.json())["code"] == 100:
-            await self.refresh_session()
-            r = await self.session.post(url, json=data)
-        print(await r.json())  # debug
+        await self.send(url, data)
 
     async def send_card(self, chat_id: str, card: Card):
-        await self.create_session_if_necessary()
         data: dict[str, Any] = {"message": card.encode()}
         if Chat.is_employee_code(chat_id):
             data["employee_code"] = chat_id
@@ -381,33 +377,30 @@ class Bot:
             data["group_id"] = group_id
             data["message"]["thread_id"] = thread_id
             url = SEND_MESSAGE_TO_GROUP_CHAT_URL
-        r = await self.session.post(url, json=data)
-        if (await r.json())["code"] == 100:
-            await self.refresh_session()
-            r = await self.session.post(url, json=data)
-        print(await r.json())  # debug
 
-    async def get_user_by_emails(self, emails: list[str]) -> list[User]:
-        await self.create_session_if_necessary()
-        data = {"emails": emails}
-        r = await self.session.post(GET_EMPLOYEE_CODE_WITH_EMAIL, json=data)
-        print(await r.json())  # debug
-        employees: list[Any] = (await r.json())["employees"]
-        print(employees)  # debug
+        await self.send(url, data)
 
-        if employees[0]["code"] == 3000:
-            return []
-
-        users: list[User] = []
-        for employee in employees:
-            seatalk_id = (
-                0,
-            )  # employee['seatalk_id'] this api doesn't provide seatalk_id...
-            employee_code = employee["employee_code"]
-            email = employee["email"]
-            user = User(seatalk_id, employee_code, email)
-            users.append(user)
-        return users
+    # async def get_user_by_emails(self, emails: list[str]) -> list[User]:
+    #     await self.create_session_if_necessary()
+    #     data = {"emails": emails}
+    #     r = await self.session.post(GET_EMPLOYEE_CODE_WITH_EMAIL, json=data)
+    #     print(await r.json())  # debug
+    #     employees: list[Any] = (await r.json())["employees"]
+    #     print(employees)  # debug
+    #
+    #     if employees[0]["code"] == 3000:
+    #         return []
+    #
+    #     users: list[User] = []
+    #     for employee in employees:
+    #         seatalk_id = (
+    #             0,
+    #         )  # employee['seatalk_id'] this api doesn't provide seatalk_id...
+    #         employee_code = employee["employee_code"]
+    #         email = employee["email"]
+    #         user = User(seatalk_id, employee_code, email)
+    #         users.append(user)
+    #     return users
 
 
 class CardElement(abc.ABC):

@@ -5,19 +5,16 @@ from typing import Any, Callable, override
 import asyncio
 from collections.abc import Coroutine
 import abc
-import hashlib
-import json
 import re
 
-import aiohttp
-import aiohttp.web
+from seatalk.ext.updater import Updater, WebhookUpdater, WebsocketUpdater
+
 
 from .context import CallbackContext
 from .jobs import JobQueue
 from ..core import (
     Bot,
     Update,
-    EVENT_VERIFICATION,
 )
 
 # Re-export symbols
@@ -113,8 +110,6 @@ class Persistence:
 
 class Application:
     handlers: dict[int, list[BaseHandler]] = {}
-    persistence: Persistence | None
-    signing_secret: bytes | None = None
 
     def __init__(
         self,
@@ -123,14 +118,15 @@ class Application:
         app_name: str,
         persistence: Persistence | None = None,
     ):
+        self.app_id: str = app_id
+        self.app_secret: str = app_secret
         self.bot: Bot = Bot(app_id, app_secret)
         self.persistence: Persistence | None = persistence
         self.app_name: str = app_name
 
         self.job_queue: JobQueue = JobQueue(self.bot)
 
-        self.server: aiohttp.web.Application = aiohttp.web.Application()
-        self._setup()
+        self.token: str | None = None
 
     def add_handler(self, handler: BaseHandler, group: int = 0):
         handler.app_name = self.app_name  # inject app name
@@ -140,69 +136,49 @@ class Application:
         handler.app_name = self.app_name  # inject app name
         self.handlers[group].remove(handler)
 
-    def _setup(self):
-        async def handle(request: aiohttp.web.Request) -> aiohttp.web.Response:
-            assert self.signing_secret is not None
+    def handle_update(self, update: Update):
+        callback = None
+        context = CallbackContext(self.bot)
+        if self.persistence:
+            context.bot_data = self.persistence.bot_data
+            assert update.effective_chat is not None
+            assert update.effective_user is not None
+            context.chat_data = self.persistence.chat_data.setdefault(
+                update.effective_chat.chat_id, {}
+            )
+            context.user_data = self.persistence.user_data.setdefault(
+                update.effective_user.user_id, {}
+            )
 
-            def is_valid_signature(
-                signing_secret: bytes, body: bytes, signature: str
-            ) -> bool:
-                # ref: https://open.seatalk.io/docs/server-apis-event-callback
-                return hashlib.sha256(body + signing_secret).hexdigest() == signature
+        for group, handlers in sorted(self.handlers.items()):
+            for handler in handlers:
+                if handler.check_update(update):
+                    print("Handler", handler, "matched for update", update)
+                    callback = handler.callback
+                    break
+            else:
+                print("No handler matched for update", update)
 
-            body: bytes = await request.read()
-            signature: str = request.headers.get("signature", "")
-            # 1. validate the signature
-            if not is_valid_signature(self.signing_secret, body, signature):
-                return aiohttp.web.Response()
-            # 2. handle events
-            data: dict[str, Any] = json.loads(body)
+            if callback:
+                # create task instead of awaiting, we need to respond in time, otherwise seatalk will retry
+                _ = asyncio.create_task(callback(update, context))
 
-            if data["event_type"] == EVENT_VERIFICATION:
-                data = {"seatalk_challenge": data["event"]["seatalk_challenge"]}
-                return aiohttp.web.json_response(data)
-
-            update = Update.from_data(data)
-            if not update:
-                print("Failed to parse update from data:", data)
-                return aiohttp.web.Response()
-
-            callback = None
-            context = CallbackContext(self.bot)
-            if self.persistence:
-                context.bot_data = self.persistence.bot_data
-                assert update.effective_chat is not None
-                assert update.effective_user is not None
-                context.chat_data = self.persistence.chat_data.setdefault(
-                    update.effective_chat.chat_id, {}
-                )
-                context.user_data = self.persistence.user_data.setdefault(
-                    update.effective_user.user_id, {}
-                )
-
-            for group, handlers in sorted(self.handlers.items()):
-                for handler in handlers:
-                    if handler.check_update(update):
-                        print("Handler", handler, "matched for update", update)
-                        callback = handler.callback
-                        break
-                else:
-                    print("No handler matched for update", update)
-
-                if callback:
-                    # create task instead of awaiting, we need to respond in time, otherwise seatalk will retry
-                    _ = asyncio.create_task(callback(update, context))
-
-            return aiohttp.web.Response()
-
-        _ = self.server.add_routes([aiohttp.web.post("/", handle)])
+    async def run(self, updater: Updater):
+        await updater.setup()
+        _ = self.job_queue.start()
+        async for update in updater.get_updates():
+            self.handle_update(update)
 
     def run_webhook(
         self, signing_secret: bytes, listen: str = "127.0.0.1", port: int = 80
     ):
+        updater = WebhookUpdater(signing_secret, listen, port)
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-        loop.create_task(self.job_queue.start())
+        loop.run_until_complete(self.run(updater))
 
-        self.signing_secret = signing_secret
-        aiohttp.web.run_app(self.server, host=listen, port=port, loop=loop)
+    def run_websocket(self):
+        updater = WebsocketUpdater(app_id=self.app_id, app_secret=self.app_secret)
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(self.run(updater))
