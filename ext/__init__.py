@@ -23,6 +23,7 @@ from ..core import (
 # Re-export symbols
 __all__ = ["CallbackContext"]
 
+
 class BaseFilter(abc.ABC):
     def __and__(self, other: BaseFilter) -> BaseFilter:
         raise NotImplementedError("Filter combination not implemented yet")
@@ -31,8 +32,8 @@ class BaseFilter(abc.ABC):
         raise NotImplementedError("Filter combination not implemented yet")
 
     @abc.abstractmethod
-    def filter(self, event: Update) -> bool:
-        ...
+    def filter(self, event: Update) -> bool: ...
+
 
 class Regex(BaseFilter):
     def __init__(self, pattern: str):
@@ -44,18 +45,20 @@ class Regex(BaseFilter):
             return False
         return bool(self.pattern.search(event.message.text))
 
+
 Callback = Callable[["Update", "CallbackContext"], Coroutine[None, None, None]]
+
 
 class BaseHandler(abc.ABC):
     app_name: str
     callback: Callback
 
     @abc.abstractmethod
-    def check_update(self, update: Update) -> None | Update:
-        ...
+    def check_update(self, update: Update) -> None | Update: ...
+
 
 class MessageHandler(BaseHandler):
-    def __init__(self, filter: BaseFilter, callback: Callback): # no filters for now
+    def __init__(self, filter: BaseFilter, callback: Callback):  # no filters for now
         self.filter = filter
         self.callback = callback
 
@@ -66,6 +69,7 @@ class MessageHandler(BaseHandler):
         if not self.filter.filter(update):
             return None
         return update
+
 
 class CommandHandler(BaseHandler):
     def __init__(self, command: str, callback: Callback):
@@ -84,6 +88,7 @@ class CommandHandler(BaseHandler):
             return None
         return update
 
+
 class CallbackQueryHandler(BaseHandler):
     def __init__(self, callback: Callback, pattern: str | None = None):
         self.callback = callback
@@ -100,17 +105,24 @@ class CallbackQueryHandler(BaseHandler):
 
 class Persistence:
     """Equivalent of PicklePersistence, other persistence classes are not worth bothering."""
+
     bot_data: dict[Any, Any] = {}
     user_data: dict[str, dict[Any, Any]] = {}
     chat_data: dict[str, dict[Any, Any]] = {}
+
 
 class Application:
     handlers: dict[int, list[BaseHandler]] = {}
     persistence: Persistence | None
     signing_secret: bytes | None = None
 
- 
-    def __init__(self, app_id: str, app_secret: str, app_name: str, persistence: Persistence | None = None):
+    def __init__(
+        self,
+        app_id: str,
+        app_secret: str,
+        app_name: str,
+        persistence: Persistence | None = None,
+    ):
         self.bot: Bot = Bot(app_id, app_secret)
         self.persistence: Persistence | None = persistence
         self.app_name: str = app_name
@@ -131,7 +143,10 @@ class Application:
     def _setup(self):
         async def handle(request: aiohttp.web.Request) -> aiohttp.web.Response:
             assert self.signing_secret is not None
-            def is_valid_signature(signing_secret: bytes, body: bytes, signature: str) -> bool:
+
+            def is_valid_signature(
+                signing_secret: bytes, body: bytes, signature: str
+            ) -> bool:
                 # ref: https://open.seatalk.io/docs/server-apis-event-callback
                 return hashlib.sha256(body + signing_secret).hexdigest() == signature
 
@@ -143,9 +158,8 @@ class Application:
             # 2. handle events
             data: dict[str, Any] = json.loads(body)
 
-            if data['event_type'] == EVENT_VERIFICATION:
-                data = {
-                    "seatalk_challenge": data['event']["seatalk_challenge"] }
+            if data["event_type"] == EVENT_VERIFICATION:
+                data = {"seatalk_challenge": data["event"]["seatalk_challenge"]}
                 return aiohttp.web.json_response(data)
 
             update = Update.from_data(data)
@@ -159,8 +173,12 @@ class Application:
                 context.bot_data = self.persistence.bot_data
                 assert update.effective_chat is not None
                 assert update.effective_user is not None
-                context.chat_data = self.persistence.chat_data.setdefault(update.effective_chat.chat_id, {})
-                context.user_data = self.persistence.user_data.setdefault(update.effective_user.user_id, {})
+                context.chat_data = self.persistence.chat_data.setdefault(
+                    update.effective_chat.chat_id, {}
+                )
+                context.user_data = self.persistence.user_data.setdefault(
+                    update.effective_user.user_id, {}
+                )
 
             for group, handlers in sorted(self.handlers.items()):
                 for handler in handlers:
@@ -177,9 +195,11 @@ class Application:
 
             return aiohttp.web.Response()
 
-        _ = self.server.add_routes([aiohttp.web.post('/', handle)])
+        _ = self.server.add_routes([aiohttp.web.post("/", handle)])
 
-    def run_webhook(self, signing_secret: bytes, listen: str = '127.0.0.1', port: int = 80):
+    def run_webhook(
+        self, signing_secret: bytes, listen: str = "127.0.0.1", port: int = 80
+    ):
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         loop.create_task(self.job_queue.start())

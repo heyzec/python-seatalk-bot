@@ -12,6 +12,7 @@ from ..core import Bot
 
 type JobCallback = Callable[[CallbackContext], Coroutine[None, None, None]]
 
+
 @dataclass
 class SingleTrigger:
     fire_time: datetime
@@ -21,6 +22,7 @@ class SingleTrigger:
             return None
         return max(self.fire_time, now)
 
+
 @dataclass
 class IntervalTrigger:
     interval: timedelta
@@ -29,6 +31,7 @@ class IntervalTrigger:
         if prev is None:
             prev = now
         return max(prev + self.interval, now)
+
 
 @dataclass
 class DailyTrigger:
@@ -44,13 +47,16 @@ class DailyTrigger:
                 return dt
         return None  # unexpected
 
+
 type Trigger = SingleTrigger | IntervalTrigger | DailyTrigger
+
 
 @dataclass
 class Job:
     trigger: Trigger
     prev_fire_time: datetime | None
     callback: JobCallback
+
 
 class JobQueue:
     def __init__(self, bot: Bot):
@@ -92,13 +98,17 @@ class JobQueue:
     def notify(self):
         if not self.loop:
             return
+
         async def task():
             async with self.condition:
                 self.condition.notify()
+
         self.loop.create_task(task())
 
     def schedule_job(self, job: Job):
-        next_fire_time = job.trigger.get_next_fire_time(job.prev_fire_time, datetime.now())
+        next_fire_time = job.trigger.get_next_fire_time(
+            job.prev_fire_time, datetime.now()
+        )
         if next_fire_time is None:
             return
 
@@ -139,4 +149,3 @@ class JobQueue:
                 await asyncio.sleep(1)
 
             await asyncio.sleep(1)
-
