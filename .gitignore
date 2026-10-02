@@ -1,2 +1,8 @@
+# Flakes
+.direnv/
+
 # Python
 __pycache__/
+
+# Packaging artifacts
+dist/
