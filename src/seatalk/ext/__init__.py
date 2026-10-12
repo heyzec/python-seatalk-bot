@@ -89,13 +89,13 @@ class CommandHandler(BaseHandler):
 class CallbackQueryHandler(BaseHandler):
     def __init__(self, callback: Callback, pattern: str | None = None):
         self.callback = callback
-        self.pattern = pattern
+        self.pattern = re.compile(pattern) if pattern else None
 
     @override
     def check_update(self, update: Update) -> Update | None:
         if update.callback_query is None:
             return None
-        if self.pattern and self.pattern != update.callback_query.data:
+        if self.pattern and not self.pattern.search(update.callback_query.data):
             return None
         return update
 
