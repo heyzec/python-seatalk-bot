@@ -93,10 +93,16 @@ class User:
         return self.employee_code
 
 
+def _reply_to_message_id(message_data: dict[str, Any]) -> str | None:
+    """Id of the message being replied to, or None. Empty/missing means "not a reply"."""
+    return message_data.get("quoted_message_id") or None
+
+
 class Message:
     message_id: str
     from_user: User
     chat: Chat
+    reply_to_message_id: str | None
 
     def __init__(
         self,
@@ -106,6 +112,7 @@ class Message:
         from_user: User,
         reply_to_message: Message | None = None,
         text: str | None = None,
+        reply_to_message_id: str | None = None,
     ):
         self.message_id = message_id
         self.date = int  # todo make dt object
@@ -113,6 +120,7 @@ class Message:
         self.from_user = from_user
         self.reply_to_message = reply_to_message
         self.text = text
+        self.reply_to_message_id = reply_to_message_id
 
 
 class CallbackQuery:
@@ -170,6 +178,7 @@ class Update:
                 user,
                 reply_to_message=reply_to_message,
                 text=text,
+                reply_to_message_id=_reply_to_message_id(data.event.message.unwrap()),
             )
             update = cls(event_id, event_type, message=message)
             return update
@@ -200,6 +209,7 @@ class Update:
                 user,
                 reply_to_message=reply_to_message,
                 text=text,
+                reply_to_message_id=_reply_to_message_id(data.event.message.unwrap()),
             )
             update = cls(event_id, event_type, message=message)
             return update
@@ -233,6 +243,7 @@ class Update:
                 user,
                 reply_to_message=reply_to_message,
                 text=text,
+                reply_to_message_id=_reply_to_message_id(data.event.message.unwrap()),
             )
             update = cls(event_id, event_type, message=message)
             return update
