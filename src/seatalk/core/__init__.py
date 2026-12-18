@@ -36,6 +36,7 @@ NEW_MESSAGE_RECEIVED_FROM_THREAD = "new_message_received_from_thread"
 ACCESS_TOKEN = "https://openapi.seatalk.io/auth/app_access_token"
 SEND_MESSAGE_TO_BOT_USER_URL = "https://openapi.seatalk.io/messaging/v2/single_chat"
 SEND_MESSAGE_TO_GROUP_CHAT_URL = "https://openapi.seatalk.io/messaging/v2/group_chat"
+UPDATE_MESSAGE_URL = "https://openapi.seatalk.io/messaging/v2/update"
 GET_EMPLOYEE_CODE_WITH_EMAIL = (
     "https://openapi.seatalk.io/contacts/v2/get_employee_code_with_email"
 )
@@ -315,37 +316,70 @@ class Bot:
             ) as r:
                 return (await r.json())["app_access_token"]
 
-    async def send(self, url: str, data: dict[str, Any]):
+    async def send(self, url: str, data: dict[str, Any]) -> dict[str, Any]:
         await self.create_session_if_necessary()
 
         r = await self.session.post(url, json=data)
         if (await r.json())["code"] == 100:
             await self.refresh_session()
             r = await self.session.post(url, json=data)
-        print(await r.json())  # debug
+        body: dict[str, Any] = await r.json()
+        print(body)  # debug
+        return body
 
-    async def send_message(self, chat_id: str, text: str):
-        data: dict[str, Any] = {
-            "message": {
-                "tag": "text",
-                "text": {
-                    "format": 1,  # markdown
-                    "content": text,
-                },
-            },
-        }
+    @staticmethod
+    def _build_card_message(text: str | None, card: Card | None) -> dict[str, Any]:
+        """Text-only messages are sent as a card with a single description, since
+        only card messages can be updated. If both are given, the text goes first."""
+        if text is None and card is None:
+            raise ValueError("Either text or card must be given")
+        elements: list[CardElement] = []
+        if text is not None:
+            elements.append(Description(text))
+        if card is not None:
+            elements.extend(card.elements)
+        return Card(elements).encode()
+
+    @staticmethod
+    def _set_recipient(chat_id: str, data: dict[str, Any]) -> str:
+        """Add the recipient fields to the request, returns the send url."""
         if Chat.is_employee_code(chat_id):
-            print("Sending message to bot user with employee code:", chat_id)
             data["employee_code"] = chat_id
-            url = SEND_MESSAGE_TO_BOT_USER_URL
-        else:
-            print("Sending message to group chat with chat_id:", chat_id)
-            group_id, thread_id = Chat.get_group_and_thread_id(chat_id)
-            data["group_id"] = group_id
-            data["message"]["thread_id"] = thread_id
-            url = SEND_MESSAGE_TO_GROUP_CHAT_URL
+            return SEND_MESSAGE_TO_BOT_USER_URL
+        group_id, thread_id = Chat.get_group_and_thread_id(chat_id)
+        data["group_id"] = group_id
+        data["message"]["thread_id"] = thread_id
+        return SEND_MESSAGE_TO_GROUP_CHAT_URL
 
-        await self.send(url, data)
+    async def send_message(
+        self, chat_id: str, text: str | None = None, card: Card | None = None
+    ) -> Message:
+        data: dict[str, Any] = {"message": self._build_card_message(text, card)}
+        url = self._set_recipient(chat_id, data)
+
+        body = await self.send(url, data)
+        return Message(
+            message_id=body["message_id"],
+            date=0,  # the send response has no timestamp
+            chat=Chat(chat_id),
+            from_user=User(seatalk_id=self.app_id),  # the bot itself
+            text=text,
+        )
+
+    async def edit_message(
+        self,
+        chat_id: str,
+        message_id: str,
+        text: str | None = None,
+        card: Card | None = None,
+    ):
+        data: dict[str, Any] = {
+            "message_id": message_id,
+            "message": self._build_card_message(text, card),
+        }
+        self._set_recipient(chat_id, data)
+
+        return await self.send(UPDATE_MESSAGE_URL, data)
 
     async def send_image(self, chat_id: str, image: str):
         data: dict[str, Any] = {
@@ -356,19 +390,6 @@ class Bot:
                 },
             },
         }
-        if Chat.is_employee_code(chat_id):
-            data["employee_code"] = chat_id
-            url = SEND_MESSAGE_TO_BOT_USER_URL
-        else:
-            group_id, thread_id = Chat.get_group_and_thread_id(chat_id)
-            data["group_id"] = group_id
-            data["message"]["thread_id"] = thread_id
-            url = SEND_MESSAGE_TO_GROUP_CHAT_URL
-
-        await self.send(url, data)
-
-    async def send_card(self, chat_id: str, card: Card):
-        data: dict[str, Any] = {"message": card.encode()}
         if Chat.is_employee_code(chat_id):
             data["employee_code"] = chat_id
             url = SEND_MESSAGE_TO_BOT_USER_URL
