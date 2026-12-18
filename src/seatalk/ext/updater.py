@@ -119,7 +119,6 @@ class Serializable:
             elif value is None:
                 assert field.default is not MISSING
                 value = field.default
-            assert value is not None
 
             if annotation is not Any:
                 assert isinstance(value, annotation)
@@ -241,7 +240,7 @@ class WebsocketUpdater(Updater):
             try:
                 env = Envelope.from_dict(json.loads(message))
             except Exception as exc:
-                logger.warning("Invalid frame: %s", exc)
+                logger.warning("Invalid frame: %r, raw=%s", exc, message)
                 continue
             logger.debug(
                 "cmd=%s code=%s message=%r data=%s",

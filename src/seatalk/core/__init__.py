@@ -223,7 +223,12 @@ class Update:
                 data.event.message.message_sent_time.unwrap()
             )  # suddenly this API exposes this extra field
             group_id = data.event.group_id.unwrap()
-            thread_id = data.event.thread_id.unwrap()
+            # the real payload nests thread_id under message; fall back to the top level
+            if "thread_id" in data.event.message.unwrap():
+                thread_id = data.event.message.thread_id.unwrap()
+            else:
+                logger.warning("thread_id not under message, using event.thread_id")
+                thread_id = data.event.thread_id.unwrap()
             chat_id = Chat.join_group_and_thread_id(group_id, thread_id)
             chat = Chat(chat_id)
             employee_code = data.event.message.sender.employee_code.unwrap()
