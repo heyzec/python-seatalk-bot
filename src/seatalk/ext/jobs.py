@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, time
 from typing import Callable
@@ -9,6 +10,8 @@ from queue import PriorityQueue
 
 from .context import CallbackContext
 from ..core import Bot
+
+logger = logging.getLogger(__name__)
 
 type JobCallback = Callable[[CallbackContext], Coroutine[None, None, None]]
 
@@ -138,7 +141,7 @@ class JobQueue:
 
             context = CallbackContext(self.bot)
             while not self.jobs.empty():
-                print(datetime.now(), "Running jobs in queue...")
+                logger.debug("Running jobs in queue")
                 next_fire_time, _ = self.peek()
                 if next_fire_time > datetime.now():
                     break

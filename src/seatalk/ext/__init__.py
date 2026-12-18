@@ -5,9 +5,12 @@ from typing import Any, Callable, override
 import asyncio
 from collections.abc import Coroutine
 import abc
+import logging
 import re
 
 from seatalk.ext.updater import Updater, WebhookUpdater, WebsocketUpdater
+
+logger = logging.getLogger(__name__)
 
 
 from .context import CallbackContext
@@ -153,11 +156,11 @@ class Application:
         for group, handlers in sorted(self.handlers.items()):
             for handler in handlers:
                 if handler.check_update(update):
-                    print("Handler", handler, "matched for update", update)
+                    logger.debug("Handler %s matched for update %s", handler, update)
                     callback = handler.callback
                     break
             else:
-                print("No handler matched for update", update)
+                logger.debug("No handler matched for update %s", update)
 
             if callback:
                 # create task instead of awaiting, we need to respond in time, otherwise seatalk will retry

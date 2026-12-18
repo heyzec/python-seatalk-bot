@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
 import hashlib
 import json
+import logging
 from typing import Any, AsyncGenerator, Self, get_type_hints
 import uuid
 
@@ -15,6 +16,8 @@ import websockets
 from websockets.asyncio.client import ClientConnection
 
 from seatalk.core import EVENT_VERIFICATION, Update
+
+logger = logging.getLogger(__name__)
 
 
 class Updater:
@@ -66,7 +69,7 @@ class WebhookUpdater(Updater):
 
             update = Update.from_data(data)
             if not update:
-                print("Failed to parse update from data:", data)
+                logger.warning("Failed to parse update from data: %s", data)
                 return aiohttp.web.Response()
 
             self.queue.put_nowait(update)
@@ -184,7 +187,7 @@ class WebsocketUpdater(Updater):
             # additional_headers=self.request_headers,
             open_timeout=15.0,
         )
-        print("[ws] connected")
+        logger.info("WebSocket connected")
         await self.ws_send(
             Envelope(
                 cmd=COMMAND_REGISTER,
@@ -194,7 +197,7 @@ class WebsocketUpdater(Updater):
 
         assert self.ws is not None
         message = await self.ws.recv()
-        print(f"[ws] recv {message}")
+        logger.debug("Received register frame: %s", message)
         try:
             env = Envelope.from_dict(json.loads(message))
         except Exception as exc:
@@ -234,17 +237,21 @@ class WebsocketUpdater(Updater):
         await self.setup()
         assert self.token is not None
         async for message in self.ws:
-            print(f"[ws] recv {message}")
+            logger.debug("Received frame: %s", message)
             try:
                 env = Envelope.from_dict(json.loads(message))
             except Exception as exc:
-                print(f"[ws] invalid frame: {exc}")
+                logger.warning("Invalid frame: %s", exc)
                 continue
-            print(
-                f"[ws] cmd={env.cmd} code={env.code} message={env.message!r} data={env.data}"
+            logger.debug(
+                "cmd=%s code=%s message=%r data=%s",
+                env.cmd,
+                env.code,
+                env.message,
+                env.data,
             )
             if env.cmd == "event" and env.header.callback_id:
-                print(f"[ws] ack {env.header.callback_id}")
+                logger.debug("Acking callback %s", env.header.callback_id)
                 await self.ws_send(
                     Envelope(
                         cmd="ack",
@@ -255,7 +262,7 @@ class WebsocketUpdater(Updater):
                 )
                 update = Update.from_data(env.data)
                 if not update:
-                    print(f"[ws] failed to parse update from data: {env.data}")
+                    logger.warning("Failed to parse update from data: %s", env.data)
                     continue
-                print(f"[ws] update={update}")
+                logger.debug("Update: %s", update)
                 yield update

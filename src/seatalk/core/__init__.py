@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import abc
+import logging
 from typing import Any, override
 
 import aiohttp
+
+logger = logging.getLogger(__name__)
 
 
 class Accessor:
@@ -152,7 +155,7 @@ class Update:
         data = Accessor(d)
         event_id = data.event_id.unwrap()
         event_type: str = data.event_type.unwrap()
-        print(d)
+        logger.debug("Received event: %s", d)
 
         if event_type == MESSAGE_FROM_BOT_SUBSCRIBER:
             message_id = data.event.message.message_id.unwrap()
@@ -273,7 +276,7 @@ class Update:
         # if event_type == BOT_ADDED_TO_GROUP_CHAT:
         # if event_type == BOT_REMOVED_FROM_GROUP_CHAT:
         else:
-            print("Unknown event type:", event_type)
+            logger.warning("Unknown event type: %s", event_type)
             return None
 
     @property
@@ -335,7 +338,7 @@ class Bot:
             await self.refresh_session()
             r = await self.session.post(url, json=data)
         body: dict[str, Any] = await r.json()
-        print(body)  # debug
+        logger.debug("API response: %s", body)
         return body
 
     @staticmethod
