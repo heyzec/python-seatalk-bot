@@ -98,8 +98,8 @@ class User:
 
     @property
     def user_id(self) -> str:
-        assert self.employee_code is not None
-        return self.employee_code
+        assert self.seatalk_id != ""
+        return self.seatalk_id
 
 
 def _reply_to_message_id(message_data: dict[str, Any]) -> str | None:
