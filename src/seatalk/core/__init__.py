@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import abc
 import logging
+from enum import IntEnum
 from typing import Any, override
 
 import aiohttp
@@ -21,6 +22,13 @@ class Accessor:
 
     def unwrap(self) -> Any:
         return self._obj
+
+
+class ParseMode(IntEnum):
+    """Formatting of a message's text in SeaTalk format code."""
+
+    MARKDOWN = 1
+    PLAIN = 2
 
 
 # Events (https://open.seatalk.io/docs/list-of-events)
@@ -59,9 +67,7 @@ class Chat:
     @staticmethod
     def get_group_and_thread_id(chat_id: str) -> tuple[str, str]:
         if "/" in chat_id:
-            return tuple(
-                chat_id.split("/")
-            )  # pyright: ignore[reportReturnType] (we know this will return a tuple of two strings)
+            return tuple(chat_id.split("/"))  # pyright: ignore[reportReturnType] (we know this will return a tuple of two strings)
         return chat_id, ""
 
     chat_id: str
@@ -347,14 +353,16 @@ class Bot:
         return body
 
     @staticmethod
-    def _build_card_message(text: str | None, card: Card | None) -> dict[str, Any]:
+    def _build_card_message(
+        text: str | None, card: Card | None, parse_mode: ParseMode = ParseMode.PLAIN
+    ) -> dict[str, Any]:
         """Text-only messages are sent as a card with a single description, since
         only card messages can be updated. If both are given, the text goes first."""
         if text is None and card is None:
             raise ValueError("Either text or card must be given")
         elements: list[CardElement] = []
         if text is not None:
-            elements.append(Description(text))
+            elements.append(Description(text, parse_mode))
         if card is not None:
             elements.extend(card.elements)
         return Card(elements).encode()
@@ -371,9 +379,15 @@ class Bot:
         return SEND_MESSAGE_TO_GROUP_CHAT_URL
 
     async def send_message(
-        self, chat_id: str, text: str | None = None, card: Card | None = None
+        self,
+        chat_id: str,
+        text: str | None = None,
+        card: Card | None = None,
+        parse_mode: ParseMode = ParseMode.PLAIN,
     ) -> Message:
-        data: dict[str, Any] = {"message": self._build_card_message(text, card)}
+        data: dict[str, Any] = {
+            "message": self._build_card_message(text, card, parse_mode)
+        }
         url = self._set_recipient(chat_id, data)
 
         body = await self.send(url, data)
@@ -391,10 +405,11 @@ class Bot:
         message_id: str,
         text: str | None = None,
         card: Card | None = None,
+        parse_mode: ParseMode = ParseMode.PLAIN,
     ):
         data: dict[str, Any] = {
             "message_id": message_id,
-            "message": self._build_card_message(text, card),
+            "message": self._build_card_message(text, card, parse_mode),
         }
         self._set_recipient(chat_id, data)
 
@@ -471,13 +486,14 @@ class Title(CardElement):
 class Description(CardElement):
     name = "description"
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, parse_mode: ParseMode = ParseMode.PLAIN):
         self.text = text
+        self.format = parse_mode
 
     @override
     def encode(self):
         return {
-            "format": 1,  # TODO: support other formats
+            "format": self.format,
             "text": self.text,
         }
 
