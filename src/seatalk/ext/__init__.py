@@ -170,13 +170,15 @@ class Application:
     def run_webhook(
         self, signing_secret: bytes, listen: str = "127.0.0.1", port: int = 80
     ):
-        updater = WebhookUpdater(signing_secret, listen, port)
+        updater = WebhookUpdater(signing_secret, self.bot, listen, port)
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         loop.run_until_complete(self.run(updater))
 
     def run_websocket(self):
-        updater = WebsocketUpdater(app_id=self.app_id, app_secret=self.app_secret)
+        updater = WebsocketUpdater(
+            app_id=self.app_id, app_secret=self.app_secret, bot=self.bot
+        )
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         loop.run_until_complete(self.run(updater))

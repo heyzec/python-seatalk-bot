@@ -1,4 +1,7 @@
-class Chat:
+from seatalk.core._utils import SeatalkObject
+
+
+class Chat(SeatalkObject):
     @staticmethod
     def is_employee_code(chat_id: str) -> bool:
         return chat_id.isdigit()

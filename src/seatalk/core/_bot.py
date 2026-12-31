@@ -87,13 +87,15 @@ class Bot:
         url = self._set_recipient(chat_id, data)
 
         body = await self.send(url, data)
-        return Message(
+        message = Message(
             message_id=body["message_id"],
             date=0,  # the send response has no timestamp
             chat=Chat(chat_id),
             from_user=User(seatalk_id=self.app_id),  # the bot itself
             text=text,
         )
+        message.set_bot(self)
+        return message
 
     async def edit_message(
         self,

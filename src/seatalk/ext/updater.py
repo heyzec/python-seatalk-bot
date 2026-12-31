@@ -14,7 +14,7 @@ import aiohttp.web
 import websockets
 from websockets.asyncio.client import ClientConnection
 
-from seatalk.core import EVENT_VERIFICATION, Update
+from seatalk.core import EVENT_VERIFICATION, Bot, Update
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +33,12 @@ class WebhookUpdater(Updater):
     def __init__(
         self,
         signing_secret: bytes,
+        bot: Bot,
         listen: str = "127.0.0.1",
         port: int = 80,
     ):
         self.signing_secret = signing_secret
+        self.bot = bot
         self.listen = listen
         self.port = port
 
@@ -66,7 +68,7 @@ class WebhookUpdater(Updater):
                 data = {"seatalk_challenge": data["event"]["seatalk_challenge"]}
                 return aiohttp.web.json_response(data)
 
-            update = Update.from_data(data)
+            update = Update.from_data(data, self.bot)
             if not update:
                 logger.warning("Failed to parse update from data: %s", data)
                 return aiohttp.web.Response()
@@ -159,9 +161,10 @@ class Envelope(Serializable):
 
 
 class WebsocketUpdater(Updater):
-    def __init__(self, app_id: str, app_secret: str):
+    def __init__(self, app_id: str, app_secret: str, bot: Bot):
         self.app_id: str = app_id
         self.app_secret: str = app_secret
+        self.bot = bot
         self._ws: ClientConnection | None = None
 
     @property
@@ -258,7 +261,7 @@ class WebsocketUpdater(Updater):
                         ),
                     )
                 )
-                update = Update.from_data(env.data)
+                update = Update.from_data(env.data, self.bot)
                 if not update:
                     logger.warning("Failed to parse update from data: %s", env.data)
                     continue

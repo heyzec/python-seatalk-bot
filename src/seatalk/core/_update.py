@@ -2,10 +2,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from seatalk.core._bot import Bot
 from seatalk.core._chat import Chat
 from seatalk.core._message import CallbackQuery, Message
 from seatalk.core._user import User
-from seatalk.core._utils import Accessor
+from seatalk.core._utils import Accessor, SeatalkObject
+
 
 # Events (https://open.seatalk.io/docs/list-of-events)
 EVENT_VERIFICATION = "event_verification"
@@ -27,7 +29,7 @@ def _reply_to_message_id(message_data: dict[str, Any]) -> str | None:
     return message_data.get("quoted_message_id") or None
 
 
-class Update:
+class Update(SeatalkObject):
     type: str
     message: Message | None
     callback_query: CallbackQuery | None
@@ -45,7 +47,14 @@ class Update:
         self.callback_query = callback_query
 
     @classmethod
-    def from_data(cls, d: dict[str, Any]) -> Update | None:
+    def from_data(cls, d: dict[str, Any], bot: Bot | None = None) -> Update | None:
+        update = cls._parse(d)
+        if update is not None:
+            update.set_bot(bot)
+        return update
+
+    @classmethod
+    def _parse(cls, d: dict[str, Any]) -> Update | None:
         data = Accessor(d)
         event_id = data.event_id.unwrap()
         event_type: str = data.event_type.unwrap()

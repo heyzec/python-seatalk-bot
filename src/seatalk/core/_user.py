@@ -1,5 +1,7 @@
+from seatalk.core._utils import SeatalkObject
 
-class User:
+
+class User(SeatalkObject):
     # user_id: str # keep it strict now
     seatalk_id: str
     employee_code: str | None
