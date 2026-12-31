@@ -1,6 +1,5 @@
 # pyright: reportAny=false
 from __future__ import annotations
-
 import abc
 import asyncio
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass

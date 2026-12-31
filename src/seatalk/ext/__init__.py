@@ -1,24 +1,19 @@
 from __future__ import annotations
-
-from typing import Any, Callable, override
-
+import abc
 import asyncio
 from collections.abc import Coroutine
-import abc
 import logging
 import re
+from typing import Any, Callable, override
 
 from seatalk.ext.updater import Updater, WebhookUpdater, WebsocketUpdater
 
-logger = logging.getLogger(__name__)
-
-
+from ..core import Bot, Update
 from .context import CallbackContext
 from .jobs import JobQueue
-from ..core import (
-    Bot,
-    Update,
-)
+
+logger = logging.getLogger(__name__)
+
 
 # Re-export symbols
 __all__ = ["CallbackContext"]
