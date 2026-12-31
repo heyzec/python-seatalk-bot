@@ -115,12 +115,16 @@ class Application:
         app_secret: str,
         app_name: str,
         persistence: Persistence | None = None,
+        post_init: Callable[[Application], Coroutine[Any, Any, None]] | None = None,
+        post_shutdown: Callable[[Application], Coroutine[Any, Any, None]] | None = None,
     ):
         self.app_id: str = app_id
         self.app_secret: str = app_secret
         self.bot: Bot = Bot(app_id, app_secret)
         self.persistence: Persistence | None = persistence
         self.app_name: str = app_name
+        self.post_init = post_init
+        self.post_shutdown = post_shutdown
 
         self.job_queue: JobQueue = JobQueue(self.bot)
 
@@ -163,9 +167,15 @@ class Application:
 
     async def run(self, updater: Updater):
         await updater.setup()
+        if self.post_init is not None:
+            await self.post_init(self)
         _ = self.job_queue.start()
-        async for update in updater.get_updates():
-            self.handle_update(update)
+        try:
+            async for update in updater.get_updates():
+                self.handle_update(update)
+        finally:
+            if self.post_shutdown is not None:
+                await self.post_shutdown(self)
 
     def run_webhook(
         self, signing_secret: bytes, listen: str = "127.0.0.1", port: int = 80
