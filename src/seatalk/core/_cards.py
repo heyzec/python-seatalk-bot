@@ -129,7 +129,10 @@ class Card:
 
 
 def build_card_message(
-    text: str | None, card: Card | None, parse_mode: ParseMode = ParseMode.PLAIN
+    text: str | None,
+    card: Card | None,
+    parse_mode: ParseMode = ParseMode.PLAIN,
+    reply_to_message_id: str | None = None,
 ) -> dict[str, Any]:
     """Text-only messages are sent as a card with a single description, since
     only card messages can be updated. If both are given, the text goes first."""
@@ -140,4 +143,7 @@ def build_card_message(
         elements.append(Description(text, parse_mode))
     if card is not None:
         elements.extend(card.elements)
-    return Card(elements).encode()
+    message = Card(elements).encode()
+    if reply_to_message_id is not None:
+        message["quoted_message_id"] = reply_to_message_id
+    return message

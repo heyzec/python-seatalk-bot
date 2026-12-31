@@ -6,8 +6,7 @@ from seatalk.ext import Application, CallbackContext, CommandHandler
 
 
 async def hello(update: Update, context: CallbackContext) -> None:
-    chat_id = update.message.chat.id
-    await context.bot.send_message(chat_id, f"Hello there")
+    await update.message.reply("Hello there")
 
 
 logging.basicConfig()

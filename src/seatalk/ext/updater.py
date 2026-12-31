@@ -68,7 +68,7 @@ class WebhookUpdater(Updater):
                 data = {"seatalk_challenge": data["event"]["seatalk_challenge"]}
                 return aiohttp.web.json_response(data)
 
-            update = Update.from_data(data, self.bot)
+            update = await Update.from_data(data, self.bot)
             if not update:
                 logger.warning("Failed to parse update from data: %s", data)
                 return aiohttp.web.Response()
@@ -261,7 +261,7 @@ class WebsocketUpdater(Updater):
                         ),
                     )
                 )
-                update = Update.from_data(env.data, self.bot)
+                update = await Update.from_data(env.data, self.bot)
                 if not update:
                     logger.warning("Failed to parse update from data: %s", env.data)
                     continue

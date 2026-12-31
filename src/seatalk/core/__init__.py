@@ -9,6 +9,7 @@ from seatalk.core._cards import (
     Title,
 )
 from seatalk.core._chat import Chat
+from seatalk.core._entities import Mention
 from seatalk.core._message import CallbackQuery, Message
 from seatalk.core._update import EVENT_VERIFICATION, Update
 from seatalk.core._user import User
@@ -25,6 +26,7 @@ __all__ = [
     "Description",
     "EVENT_VERIFICATION",
     "Image",
+    "Mention",
     "Message",
     "ParseMode",
     "Title",

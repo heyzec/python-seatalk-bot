@@ -2,7 +2,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from seatalk.core._bot import Bot
+from seatalk.core import Mention
+from seatalk.core._bot import Bot, SeaTalkAPIError
 from seatalk.core._chat import Chat
 from seatalk.core._message import CallbackQuery, Message
 from seatalk.core._user import User
@@ -24,9 +25,16 @@ NEW_MESSAGE_RECEIVED_FROM_THREAD = "new_message_received_from_thread"
 logger = logging.getLogger(__name__)
 
 
-def _reply_to_message_id(message_data: dict[str, Any]) -> str | None:
-    """Id of the message being replied to, or None. Empty/missing means "not a reply"."""
-    return message_data.get("quoted_message_id") or None
+async def _reply_to_message(bot: Bot, message_data: dict[str, Any]) -> Message | None:
+    """Message being replied to, or None."""
+    reply_to_message_id = message_data.get("quoted_message_id") or None
+    if reply_to_message_id is None:
+        return None
+    try:
+        return await bot.get_message(reply_to_message_id)
+    except SeaTalkAPIError as e:
+        logger.warning("Could not fetch quoted message %s: %s", reply_to_message_id, e)
+        return None
 
 
 class Update(SeatalkObject):
@@ -47,14 +55,14 @@ class Update(SeatalkObject):
         self.callback_query = callback_query
 
     @classmethod
-    def from_data(cls, d: dict[str, Any], bot: Bot | None = None) -> Update | None:
-        update = cls._parse(d)
+    async def from_data(cls, d: dict[str, Any], bot: Bot) -> Update | None:
+        update = await cls._parse(d, bot)
         if update is not None:
             update.set_bot(bot)
         return update
 
     @classmethod
-    def _parse(cls, d: dict[str, Any]) -> Update | None:
+    async def _parse(cls, d: dict[str, Any], bot: Bot) -> Update | None:
         data = Accessor(d)
         event_id = data.event_id.unwrap()
         event_type: str = data.event_type.unwrap()
@@ -74,17 +82,14 @@ class Update(SeatalkObject):
                 if data.event.message.tag.unwrap() == "text"
                 else None
             )
-            # text = message_data['text']['content'] if message_data['tag'] == 'text' else None
-            # reply_to_message = Message(rtmi) if (rtmi := message_data['quoted_message_id']) else None
-            reply_to_message = None
+            reply_to_message = await _reply_to_message(bot, data.event.message.unwrap())
             message = Message(
                 message_id,
                 date,
-                chat,
                 user,
+                chat,
                 reply_to_message=reply_to_message,
                 text=text,
-                reply_to_message_id=_reply_to_message_id(data.event.message.unwrap()),
             )
             update = cls(event_id, event_type, message=message)
             return update
@@ -101,21 +106,26 @@ class Update(SeatalkObject):
             email = data.event.message.sender.email.unwrap()
             user = User(seatalk_id, employee_code, email)
 
-            text = (
-                data.event.message.text.plain_text.unwrap()
-                if data.event.message.tag.unwrap() == "text"
-                else None
+            is_text = data.event.message.tag.unwrap() == "text"
+            text = data.event.message.text.plain_text.unwrap() if is_text else None
+            mentions = (
+                tuple(
+                    Mention.from_dict(m)
+                    for m in data.event.message.text.mentioned_list.unwrap()
+                )
+                if is_text
+                else ()
             )
-            # reply_to_message = Message(rtmi) if (rtmi := message_data['quoted_message_id']) else None
-            reply_to_message = None
+            reply_to_message = await _reply_to_message(bot, data.event.message.unwrap())
+
             message = Message(
                 message_id,
                 date,
-                chat,
                 user,
+                chat,
                 reply_to_message=reply_to_message,
                 text=text,
-                reply_to_message_id=_reply_to_message_id(data.event.message.unwrap()),
+                entities=mentions,
             )
             update = cls(event_id, event_type, message=message)
             return update
@@ -138,23 +148,27 @@ class Update(SeatalkObject):
             seatalk_id = data.event.message.sender.seatalk_id.unwrap()
             email = data.event.message.sender.email.unwrap()
             user = User(seatalk_id, employee_code, email)
-            text = (
-                data.event.message.text.plain_text.unwrap()
-                if data.event.message.tag.unwrap() == "text"
-                else None
+
+            is_text = data.event.message.tag.unwrap() == "text"
+            text = data.event.message.text.plain_text.unwrap() if is_text else None
+            mentions = (
+                tuple(
+                    Mention.from_dict(m)
+                    for m in data.event.message.text.mentioned_list.unwrap()
+                )
+                if is_text
+                else ()
             )
-            # reply_to_message = Message(rtmi) if (rtmi := message_data['quoted_message_id']) else None
-            reply_to_message = (
-                None  # will break, need to rethink Message compulsory fields
-            )
+            reply_to_message = await _reply_to_message(bot, data.event.message.unwrap())
+
             message = Message(
                 message_id,
                 date,
-                chat,
                 user,
+                chat,
                 reply_to_message=reply_to_message,
                 text=text,
-                reply_to_message_id=_reply_to_message_id(data.event.message.unwrap()),
+                entities=mentions,
             )
             update = cls(event_id, event_type, message=message)
             return update
@@ -173,7 +187,7 @@ class Update(SeatalkObject):
             )
             chat = Chat(chat_id)
             message_id = data.event.message_id.unwrap()
-            message = Message(message_id, 0, chat, User(""))  # dummy message
+            message = Message(message_id, 0, User(""), chat)  # dummy message
             value = data.event.value.unwrap()
 
             callback_query = CallbackQuery(from_user=user, message=message, data=value)
