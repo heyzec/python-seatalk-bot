@@ -1,4 +1,5 @@
 from seatalk.core._utils import SeatalkObject
+from seatalk.core.constants import ChatAction
 
 
 class Chat(SeatalkObject):
@@ -26,3 +27,9 @@ class Chat(SeatalkObject):
     @property
     def id(self) -> str:
         return self.chat_id
+
+    async def send_action(self, action: str = ChatAction.TYPING) -> None:
+        """Show an action, such as typing, in this chat."""
+        if action != ChatAction.TYPING:
+            raise ValueError(f"Unsupported chat action: {action!r}")
+        await self.get_bot().send_typing(self.chat_id)

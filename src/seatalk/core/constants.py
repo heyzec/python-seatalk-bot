@@ -1,4 +1,4 @@
-from enum import IntEnum
+from enum import IntEnum, StrEnum
 
 
 class ParseMode(IntEnum):
@@ -6,3 +6,9 @@ class ParseMode(IntEnum):
 
     MARKDOWN = 1
     PLAIN = 2
+
+
+class ChatAction(StrEnum):
+    """Only the typing action, matches python-telegram-bot's ChatAction."""
+
+    TYPING = "typing"

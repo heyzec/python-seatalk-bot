@@ -13,7 +13,7 @@ from seatalk.core._entities import Mention
 from seatalk.core._message import CallbackQuery, Message
 from seatalk.core._update import EVENT_VERIFICATION, Update
 from seatalk.core._user import User
-from seatalk.core.constants import ParseMode
+from seatalk.core.constants import ChatAction, ParseMode
 
 __all__ = [
     "Bot",
@@ -23,6 +23,7 @@ __all__ = [
     "Card",
     "CardElement",
     "Chat",
+    "ChatAction",
     "Description",
     "EVENT_VERIFICATION",
     "Image",

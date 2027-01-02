@@ -18,6 +18,8 @@ ACCESS_TOKEN = "https://openapi.seatalk.io/auth/app_access_token"
 SEND_MESSAGE_TO_BOT_USER_URL = "https://openapi.seatalk.io/messaging/v2/single_chat"
 SEND_MESSAGE_TO_GROUP_CHAT_URL = "https://openapi.seatalk.io/messaging/v2/group_chat"
 UPDATE_MESSAGE_URL = "https://openapi.seatalk.io/messaging/v2/update"
+GROUP_CHAT_TYPING_URL = "https://openapi.seatalk.io/messaging/v2/group_chat_typing"
+SINGLE_CHAT_TYPING_URL = "https://openapi.seatalk.io/messaging/v2/single_chat_typing"
 GET_MESSAGE_BY_MESSAGE_ID_URL = (
     "https://openapi.seatalk.io/messaging/v2/get_message_by_message_id"
 )
@@ -157,6 +159,23 @@ class Bot:
             url = SEND_MESSAGE_TO_GROUP_CHAT_URL
 
         await self.send(url, data)
+
+    async def send_typing(self, chat_id: str) -> None:
+        """Show the "Typing..." indicator in the chat."""
+        data: dict[str, Any] = {}
+        if Chat.is_employee_code(chat_id):
+            data["employee_code"] = chat_id
+            url = SINGLE_CHAT_TYPING_URL
+        else:
+            group_id, thread_id = Chat.get_group_and_thread_id(chat_id)
+            data["group_id"] = group_id
+            if thread_id:
+                data["thread_id"] = thread_id
+            url = GROUP_CHAT_TYPING_URL
+
+        body = await self.send(url, data)
+        if body["code"] != 0:
+            raise SeaTalkAPIError(body["code"], body.get("message", ""))
 
     async def get_message(self, message_id: str) -> Message:
         """Fetch a message by id, returning a Message with chat None."""
